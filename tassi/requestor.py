@@ -6,7 +6,7 @@ from .error import ApiConnectionError
 
 class Requestor:
     SANDBOX_BASE = 'https://tassi-api.exanora.com'
-    LIVE_BASE = 'https://tassi-api.exanora.com'  # Même URL pour le moment
+    LIVE_BASE = 'https://tassi-api.exanora.com'
 
     def __init__(self):
         self.session = requests.Session()
@@ -53,10 +53,9 @@ class Requestor:
         if api_base:
             return api_base
 
-        if environment in ['live']:
+        if environment == 'live':
             return self.LIVE_BASE
-        else:  # sandbox par défaut
-            return self.SANDBOX_BASE
+        return self.SANDBOX_BASE
 
     def _url(self, path=''):
         """Construit l'URL complète"""
@@ -76,10 +75,26 @@ class Requestor:
 
     def _handle_request_exception(self, e):
         """Gère les exceptions de requête"""
-        message = f"Request error: {str(e)}"
-        http_status = e.response.status_code if hasattr(e, 'response') and e.response else None
-        http_request = e.request if hasattr(e, 'request') else None
-        http_response = e.response if hasattr(e, 'response') else None
+        http_status = None
+        http_request = None
+        http_response = None
+        error_body = None
+
+        if hasattr(e, 'response') and e.response is not None:
+            http_status = e.response.status_code
+            http_response = e.response
+            try:
+                error_body = e.response.json()
+            except:
+                error_body = e.response.text
+
+        if hasattr(e, 'request'):
+            http_request = e.request
+
+        if error_body:
+            message = f"API Error ({http_status}): {error_body}"
+        else:
+            message = f"Request error: {str(e)}"
 
         raise ApiConnectionError(
             message,

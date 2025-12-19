@@ -14,117 +14,148 @@ class TestShipment:
         Tassi.set_environment('sandbox')
 
     @responses.activate
-    def test_create_complete(self):
-        """Test de création avec payload complet"""
-        payload = {
-            "marketplace_id": "1",
-            "customer_id": "",
-            "customer": {
-                "first_name": "Doe",
-                "last_name": "Jane",
-                "email": "doe@gmail.com",
-                "address": "Rue 123, Houéyiho, Cotonou",
-                "city": "Cotonou",
-                "country_code": "BJ"
-            },
-            "pickup_point_id": "",
-            "pickup_point": {
-                "name": "Point Relais Houéyiho",
-                "address": "Carrefour Houéyiho, Cotonou",
-                "city": "Cotonou",
-                "postal_code": "22901",
-                "latitude": 6.3703,
-                "longitude": 2.3912,
-                "phone": "+22961020304",
-                "email": "pickup.houeyiho@example.com",
-                "is_active": True
-            },
-            "package": {
-                "description": "Colis test contenant accessoires électroniques",
-                "weight": 5,
-                "dimensions": "10x10x10",
-                "declared_value": "100",
-                "currency": "USD",
-                "insurance": False
-            },
-            "route": {
-                "origin": "Cotonou",
-                "destination": "Porto-Novo",
-                "stops": [
-                    {
-                        "city": "Sèmè-Kpodji",
-                        "address": "Avenue de l'Inter, Sèmè-Kpodji",
-                        "latitude": 6.3512,
-                        "longitude": 2.4987
-                    }
-                ]
-            }
-        }
-
+    def test_create(self):
+        """Test de création d'expédition"""
         mock_response = {
-            "shipment": {
-                "id": 1,
-                "marketplace_id": 1,
-                "package_id": 1,
-                "status": "created"
-            }
+            "delivery_options": [
+                {
+                    "id": 17,
+                    "option_type": "economy",
+                    "estimated_days": 1,
+                    "cost": "14.0",
+                    "strategy": "cheapest",
+                    "route": {
+                        "id": 17,
+                        "origin": "Cotonou",
+                        "destination": "Porto-Novo",
+                        "total_cost": "14.0",
+                        "status": "planned"
+                    }
+                },
+                {
+                    "id": 16,
+                    "option_type": "express",
+                    "estimated_days": 1,
+                    "cost": "14.0",
+                    "strategy": "fastest",
+                    "route": {"id": 16}
+                }
+            ]
         }
 
         responses.add(
             responses.POST,
             'https://tassi-api.exanora.com/shipments',
             json=mock_response,
-            status=201
+            status=200
         )
 
-        shipment = Shipment.create(payload)
-        assert hasattr(shipment, 'id')
-        assert shipment.status == "created"
+        payload = {
+            "marketplace_id": "7",
+            "customer": {
+                "firstname": "Test",
+                "lastname": "User",
+                "email": "test@example.com",
+                "address": "Cotonou",
+                "city": "Cotonou",
+                "country_code": "BJ"
+            },
+            "pickup_point_id": 4,
+            "package": {
+                "description": "Test package",
+                "weight": 5,
+                "dimensions": "10x10x10",
+                "declared_value": "100",
+                "insurance": False
+            }
+        }
+
+        result = Shipment.create(payload)
+
+        assert hasattr(result, 'delivery_options')
+        assert len(result.delivery_options) == 2
+        assert result.delivery_options[0].option_type == "economy"
+        assert result.delivery_options[0].cost == "14.0"
+        assert result.delivery_options[0].route.id == 17
 
     @responses.activate
     def test_create_validation_error(self):
-        """Test de validation avec données invalides"""
-        invalid_payload = {
-            "marketplace_id": "1",
-            "customer": {
-                "first_name": "Doe"
-                # Champs requis manquants
-            }
-        }
-
+        """Test d'erreur de validation"""
         responses.add(
             responses.POST,
             'https://tassi-api.exanora.com/shipments',
-            json={"error": "Missing required customer fields"},
+            json={"error": "Missing required fields"},
             status=400
         )
 
         with pytest.raises(ApiConnectionError):
-            Shipment.create(invalid_payload)
+            Shipment.create({"marketplace_id": "1"})
 
     @responses.activate
-    def test_create_invalid_package_weight(self):
-        """Test avec poids de package invalide"""
-        payload = {
-            "marketplace_id": "1",
-            "customer": {
-                "first_name": "Test",
-                "last_name": "User",
-                "email": "test@example.com"
+    def test_confirm(self):
+        """Test de confirmation d'expédition"""
+        mock_response = {
+            "movement": {
+                "id": 26,
+                "action": "debit",
+                "description": "Shipment cost for route ID 17",
+                "amount": "14.0",
+                "wallet_id": 7,
+                "created_at": "2025-12-19T15:50:50.413Z"
             },
-            "package": {
-                "description": "Test package",
-                "weight": -5,
-                "dimensions": "invalid"
-            }
+            "message": "shipment confirmed successfully"
         }
 
         responses.add(
             responses.POST,
-            'https://tassi-api.exanora.com/shipments',
-            json={"error": "Invalid package weight or dimensions"},
-            status=400
+            'https://tassi-api.exanora.com/shipments/confirm',
+            json=mock_response,
+            status=200
         )
 
-        with pytest.raises(ApiConnectionError):
-            Shipment.create(payload)
+        result = Shipment.confirm(route_id=17)
+
+        assert result.message == "shipment confirmed successfully"
+        assert result.movement.id == 26
+        assert result.movement.action == "debit"
+        assert result.movement.amount == "14.0"
+
+    @responses.activate
+    def test_confirm_invalid_route(self):
+        """Test de confirmation avec route invalide"""
+        responses.add(
+            responses.POST,
+            'https://tassi-api.exanora.com/shipments/confirm',
+            json={"error": "Route not found"},
+            status=404
+        )
+
+        with pytest.raises(ApiConnectionError) as exc_info:
+            Shipment.confirm(route_id=99999)
+
+        assert exc_info.value.http_status == 404
+
+    @responses.activate
+    def test_full_workflow(self):
+        """Test du workflow complet create -> confirm"""
+        responses.add(
+            responses.POST,
+            'https://tassi-api.exanora.com/shipments',
+            json={"delivery_options": [{"id": 17, "option_type": "economy", "route": {"id": 17}}]},
+            status=200
+        )
+
+        responses.add(
+            responses.POST,
+            'https://tassi-api.exanora.com/shipments/confirm',
+            json={"movement": {"id": 1, "action": "debit", "amount": "14.0"}, "message": "shipment confirmed successfully"},
+            status=200
+        )
+
+        # Create
+        options = Shipment.create({"marketplace_id": "7"})
+        route_id = options.delivery_options[0].route.id
+
+        # Confirm
+        result = Shipment.confirm(route_id=route_id)
+        assert result.message == "shipment confirmed successfully"

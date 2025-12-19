@@ -30,23 +30,3 @@ class Package(Resource):
         if headers is None:
             headers = {}
         return cls._update(id, params, headers)
-
-    def track(self, headers=None):
-        """Suivi du package"""
-        if headers is None:
-            headers = {}
-
-        url = f"{self.instance_url()}/track"
-
-        response = self.__class__._static_request('get', url, {}, headers)
-        return array_to_tassi_object(response['data'], response['options'])
-
-    def get_shipping_label(self, label_id, headers=None):
-        """Récupère l'étiquette d'expédition"""
-        if headers is None:
-            headers = {}
-
-        url = f"{self.instance_url()}/shipping_labels/{label_id}"
-
-        response = self.__class__._static_request('get', url, {}, headers)
-        return array_to_tassi_object(response['data'], response['options'])
