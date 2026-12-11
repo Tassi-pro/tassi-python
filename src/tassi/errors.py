@@ -1,22 +1,9 @@
-"""Error classes, named like the PHP and Node.js libraries.
-
-TassiError
-+-- TassiApiError (the API answered with an error status)
-|   +-- TassiInvalidRequestError 400        +-- TassiUnprocessableEntityError 422
-|   +-- TassiAuthenticationError 401        +-- TassiRateLimitError 429
-|   +-- TassiPermissionError 403            +-- TassiServerError 5xx
-|   +-- TassiNotFoundError 404
-|   +-- TassiConflictError 409
-|       +-- TassiIdempotencyError 409, request sent with an Idempotency-Key
-+-- TassiNetworkError (no answer after the retries)
-+-- TassiInvalidParametersError (rejected before the call)
-+-- TassiSignatureVerificationError (webhook)
-"""
+"""Every error extends TassiError; API errors extend TassiApiError, one subclass per status."""
 
 from __future__ import annotations
 
 import json
-from typing import Any, ClassVar
+from typing import Any
 
 
 class TassiError(Exception):
@@ -25,8 +12,6 @@ class TassiError(Exception):
 
 class TassiApiError(TassiError):
     """The API answered with an error status. API format: {message, errors, model}."""
-
-    kind: ClassVar[str] = "other"
 
     def __init__(
         self,
@@ -54,38 +39,45 @@ class TassiApiError(TassiError):
         messages, errors, model = _parse_error_body(body)
         summary = "; ".join(messages) if messages else f"HTTP error {status} returned by the Tassi API"
         # The details carry the real reason: "Package invalid" alone says nothing.
-        details = _error_details(errors)
+        # {base: ["..."], weight: ["..."]} -> ["...", "weight: ..."]
+        details = [
+            detail if field == "base" else f"{field}: {detail}"
+            for field, raw in errors.items()
+            for detail in _read_messages(raw)
+        ]
         message = f"{summary}: {'; '.join(details)}" if details else summary
-        error_class = _error_class_for(status, with_idempotency_key)
+        error_class: type[TassiApiError]
+        if status == 409:
+            error_class = TassiIdempotencyError if with_idempotency_key else TassiConflictError
+        elif status >= 500:
+            error_class = TassiServerError
+        else:
+            error_class = _CLASS_BY_STATUS.get(status, TassiApiError)
         return error_class(message, status, messages, errors, model, body)
 
 
 class TassiInvalidRequestError(TassiApiError):
-    kind = "invalid_request"
+    """The request is invalid (400)."""
 
 
 class TassiAuthenticationError(TassiApiError):
-    kind = "authentication"
+    """Missing or invalid API key (401)."""
 
 
 class TassiPermissionError(TassiApiError):
-    kind = "permission"
+    """The key may not do this (403)."""
 
 
 class TassiNotFoundError(TassiApiError):
-    kind = "not_found"
+    """The resource does not exist (404)."""
 
 
 class TassiConflictError(TassiApiError):
     """The current state forbids the operation (e.g. a disabled webhook endpoint)."""
 
-    kind = "conflict"
-
 
 class TassiIdempotencyError(TassiConflictError):
     """The same Idempotency-Key is still being processed: retry later with the same key."""
-
-    kind = "idempotency"
 
     @property
     def is_temporary(self) -> bool:
@@ -95,11 +87,9 @@ class TassiIdempotencyError(TassiConflictError):
 class TassiUnprocessableEntityError(TassiApiError):
     """Business rule: no route, insufficient funds..."""
 
-    kind = "unprocessable"
-
 
 class TassiRateLimitError(TassiApiError):
-    kind = "rate_limit"
+    """Too many requests (429)."""
 
     @property
     def is_temporary(self) -> bool:
@@ -107,7 +97,7 @@ class TassiRateLimitError(TassiApiError):
 
 
 class TassiServerError(TassiApiError):
-    kind = "server"
+    """The Tassi API failed (5xx)."""
 
     @property
     def is_temporary(self) -> bool:
@@ -143,14 +133,6 @@ _CLASS_BY_STATUS: dict[int, type[TassiApiError]] = {
 }
 
 
-def _error_class_for(status: int, with_idempotency_key: bool) -> type[TassiApiError]:
-    if status == 409:
-        return TassiIdempotencyError if with_idempotency_key else TassiConflictError
-    if status >= 500:
-        return TassiServerError
-    return _CLASS_BY_STATUS.get(status, TassiApiError)
-
-
 def _parse_error_body(body: str) -> tuple[list[str], dict[str, Any], str | None]:
     try:
         data = json.loads(body)
@@ -168,23 +150,14 @@ def _parse_error_body(body: str) -> tuple[list[str], dict[str, Any], str | None]
     )
 
 
-def _error_details(errors: dict[str, Any]) -> list[str]:
-    """{base: ["..."], weight: ["..."]} -> ["...", "weight: ..."]."""
-    details: list[str] = []
-    for field, raw in errors.items():
-        for detail in _read_messages(raw):
-            details.append(detail if field == "base" else f"{field}: {detail}")
-    return details
-
-
 def _read_messages(raw: Any) -> list[str]:
     if isinstance(raw, str):
         return [raw]
     if not isinstance(raw, list):
         return []
-    return [_scalar_to_str(item) for item in raw if isinstance(item, (str, int, float, bool))]
-
-
-def _scalar_to_str(value: Any) -> str:
-    # Same text as JSON: "true", not "True".
-    return json.dumps(value) if isinstance(value, bool) else str(value)
+    # Booleans read as JSON ("true"), not as Python ("True").
+    return [
+        json.dumps(item) if isinstance(item, bool) else str(item)
+        for item in raw
+        if isinstance(item, (str, int, float, bool))
+    ]

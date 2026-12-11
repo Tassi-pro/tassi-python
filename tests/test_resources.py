@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -66,7 +67,7 @@ class TestShipments:
     def test_requires_at_least_one_item_without_a_network_call(self) -> None:
         client, rec = make_client([])
 
-        assert "The parcel must contain at least one item." in problems(
+        assert "The package must contain at least one item." in problems(
             lambda: client.shipments.create(shipment(items=[]))
         )
         assert rec.calls == []
@@ -78,17 +79,17 @@ class TestShipments:
 
         assert list_[:3] == [
             "The pickup point is required.",
-            "The recipient is required.",
-            "The parcel weight must be greater than 0 kg.",
+            "The customer is required.",
+            "The package weight must be greater than 0 kg.",
         ]
-        assert "Item 1: the description is required." in list_
+        assert "Item 1: description is required." in list_
 
     def test_requires_the_address_even_with_coordinates(self) -> None:
         client, _ = make_client([])
         params = copy.deepcopy(SHIPMENT)
         params["customer"].update(address="", latitude=9.35, longitude=2.63)
 
-        assert "Recipient: address is required, even with GPS coordinates." in problems(
+        assert "Customer: address is required, even with GPS coordinates." in problems(
             lambda: client.shipments.create(params)
         )
 
@@ -104,7 +105,7 @@ class TestShipments:
         client, _ = make_client([])
 
         assert problems(lambda: client.shipments.create(SHIPMENT, international=True)) == [
-            "Item 1: the HS code is required for an international shipment."
+            "Item 1: HS code is required for an international shipment."
         ]
 
     def test_rejects_a_currency_other_than_the_euro(self) -> None:
@@ -119,8 +120,30 @@ class TestShipments:
         items = [{"description": "x", "quantity": 0, "unit_value": -1}]
 
         assert problems(lambda: client.shipments.create(shipment(items=items))) == [
-            "Item 1: the quantity must be an integer of at least 1.",
-            "Item 1: the unit value is required.",
+            "Item 1: quantity must be an integer of at least 1.",
+            "Item 1: unit value is required.",
+        ]
+
+    @pytest.mark.parametrize("value", ["12.50", Decimal("12.50"), 12.5, 0, "0"])
+    def test_accepts_numeric_strings_and_decimals(self, value: Any) -> None:
+        client, rec = make_client([json_response(201, {"shipment": {"id": 1}})])
+        items = [{"description": "x", "quantity": 1, "unit_value": value}]
+
+        client.shipments.create(shipment(items=items, weight=Decimal("1.2")))
+
+        assert len(rec.calls) == 1
+        sent = body_of(rec.calls[0])["package"]
+        assert sent["weight"] == "1.2"
+        assert sent["items"][0]["unit_value"] == (str(value) if not isinstance(value, float | int) else value)
+
+    @pytest.mark.parametrize("value", ["abc", "", "nan", "inf", None, True, [1]])
+    def test_rejects_a_non_numeric_unit_value_and_weight(self, value: Any) -> None:
+        client, _ = make_client([])
+        items = [{"description": "x", "quantity": 1, "unit_value": value}]
+
+        assert problems(lambda: client.shipments.create(shipment(items=items, weight=value))) == [
+            "The package weight must be greater than 0 kg.",
+            "Item 1: unit value is required.",
         ]
 
     def test_confirms_the_chosen_route(self) -> None:
@@ -190,7 +213,7 @@ class TestRates:
         assert problems(lambda: client.rates.get({})) == [
             "The pickup point is required.",
             "The destination country is required.",
-            "The parcel weight must be greater than 0 kg.",
+            "The package weight must be greater than 0 kg.",
         ]
         assert rec.calls == []
 
@@ -312,6 +335,14 @@ class TestWebhookEndpoints:
 
         with pytest.raises(TassiInvalidParametersError):
             client.webhook_endpoints.create("http://shop.example/w")
+        assert rec.calls == []
+
+    @pytest.mark.parametrize("events", ["package.delivered", "*"])
+    def test_rejects_enabled_events_given_as_a_string(self, events: str) -> None:
+        client, rec = make_client([])
+
+        with pytest.raises(TassiInvalidParametersError, match="enabled_events"):
+            client.webhook_endpoints.create("https://shop.example/w", enabled_events=events)  # type: ignore[arg-type]
         assert rec.calls == []
 
     def test_re_enables_an_endpoint(self) -> None:

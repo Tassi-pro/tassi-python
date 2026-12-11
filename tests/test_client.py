@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -8,8 +9,12 @@ import pytest
 from tassi import (
     TassiApiError,
     TassiClient,
+    TassiConflictError,
+    TassiError,
     TassiInvalidParametersError,
     TassiNetworkError,
+    TassiServerError,
+    TassiUnprocessableEntityError,
 )
 
 from .helpers import body_of, json_response, make_client
@@ -106,7 +111,7 @@ class TestErrors:
         with pytest.raises(TassiApiError) as info:
             client.wallet.get()
 
-        assert info.value.kind == "unprocessable"
+        assert isinstance(info.value, TassiUnprocessableEntityError)
         assert str(info.value) == "No route available (no_carrier_for_segments)"
         assert info.value.status == 422
 
@@ -125,7 +130,7 @@ class TestErrors:
         with pytest.raises(TassiApiError) as info:
             client.wallet.get()
 
-        assert info.value.kind == "server"
+        assert isinstance(info.value, TassiServerError)
         assert str(info.value) == "HTTP error 502 returned by the Tassi API"
 
 
@@ -169,6 +174,27 @@ class TestRetries:
 
         assert len(rec.calls) == 3
 
+    @pytest.mark.parametrize(
+        "error",
+        [httpx.UnsupportedProtocol("bad scheme"), httpx.ProxyError("proxy"), httpx.LocalProtocolError("bad header")],
+    )
+    def test_does_not_retry_errors_that_are_not_network_failures(self, error: Exception) -> None:
+        client, rec = make_client([error, json_response(200, {"wallet": {}})])
+
+        with pytest.raises(TassiError) as info:
+            client.wallet.get()
+
+        assert not isinstance(info.value, TassiNetworkError)
+        assert len(rec.calls) == 1
+
+    @pytest.mark.parametrize("error", [httpx.ReadTimeout("t"), httpx.ConnectError("c"), httpx.RemoteProtocolError("r")])
+    def test_retries_real_network_failures(self, error: Exception) -> None:
+        client, rec = make_client([error, json_response(200, {"wallet": {}})])
+
+        client.wallet.get()
+
+        assert len(rec.calls) == 2
+
     def test_never_retries_a_4xx(self) -> None:
         client, rec = make_client([json_response(422, {"message": "Insufficient funds"})])
 
@@ -204,7 +230,7 @@ class TestRetries:
         with pytest.raises(TassiApiError) as info:
             client.webhook_endpoints.test(3)
 
-        assert info.value.kind == "conflict"
+        assert isinstance(info.value, TassiConflictError)
         assert info.value.is_temporary is False
         assert len(rec.calls) == 1
 
@@ -257,6 +283,18 @@ class TestRetries:
     def test_returns_an_empty_dict_for_an_empty_body(self) -> None:
         client, _ = make_client([httpx.Response(204)])
         assert client.pickup_points.delete(1) == {}
+
+
+def test_sends_a_decimal_as_a_string() -> None:
+    client, rec = make_client([json_response(200, {})])
+    client.request("POST", "/x", body={"unit_value": Decimal("12.50")})
+    assert body_of(rec.calls[0]) == {"unit_value": "12.50"}
+
+
+def test_rejects_a_body_that_cannot_be_encoded() -> None:
+    client, _ = make_client([])
+    with pytest.raises(TassiError, match="could not be encoded"):
+        client.request("POST", "/x", body={"when": object()})
 
 
 def test_does_not_send_the_key_in_json() -> None:

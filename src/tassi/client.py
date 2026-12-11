@@ -18,19 +18,12 @@ from .errors import TassiInvalidParametersError
 from .resources import Labels, PickupPoints, Rates, Shipments, Tracking, Wallet, WebhookEndpoints
 
 SECRET_KEY_PREFIX = "tassi_sec_"
-SANDBOX_URL = "https://sandbox-api.tassi.pro"
-PRODUCTION_URL = "https://api.tassi.pro"
+_SANDBOX_URL = "https://sandbox-api.tassi.pro"
+_PRODUCTION_URL = "https://api.tassi.pro"
 DEFAULT_TIMEOUT = 10.0
 DEFAULT_MAX_RETRIES = 2
 
-_BASE_URLS = {Environment.SANDBOX: SANDBOX_URL, Environment.PRODUCTION: PRODUCTION_URL}
-_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-def is_secret_api_key(api_key: str) -> bool:
-    """A secret key, with no inner space or line break (it would end up, in clear, in a header error)."""
-    key = api_key.strip()
-    return key.startswith(SECRET_KEY_PREFIX) and _KEY_PATTERN.match(key) is not None
+_BASE_URLS = {Environment.SANDBOX: _SANDBOX_URL, Environment.PRODUCTION: _PRODUCTION_URL}
 
 
 class TassiClient:
@@ -63,7 +56,8 @@ class TassiClient:
         user_agent_suffix: appended to the User-Agent, e.g. "my-plugin/1.2.0".
         """
         api_key = api_key.strip() if isinstance(api_key, str) else ""
-        if not is_secret_api_key(api_key):
+        # No inner space or line break: it would end up, in clear, in a header error.
+        if not (api_key.startswith(SECRET_KEY_PREFIX) and re.fullmatch(r"[A-Za-z0-9_-]+", api_key)):
             raise TassiInvalidParametersError(['Invalid API key: only a secret key "tassi_sec_..." is accepted.'])
         if environment not in _BASE_URLS:
             raise TassiInvalidParametersError(['environment must be "sandbox" or "production".'])
@@ -80,7 +74,6 @@ class TassiClient:
             for part in (f"tassi-python/{__version__}", f"Python/{platform.python_version()}", user_agent_suffix)
             if part
         )
-        kwargs: dict[str, Any] = {} if _sleep is None else {"sleep": _sleep}
         self._transport = HttpTransport(
             api_key=api_key,
             base_url=base_url,
@@ -88,7 +81,7 @@ class TassiClient:
             timeout=timeout,
             max_retries=max_retries,
             http_client=_http_client,
-            **kwargs,
+            sleep=_sleep,
         )
         self.rates = Rates(self._transport)
         self.shipments = Shipments(self._transport)

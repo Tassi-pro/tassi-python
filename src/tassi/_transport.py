@@ -6,6 +6,7 @@ import json
 import random
 import time
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -20,6 +21,7 @@ _BACKOFF_MAX_SECONDS = 8.0
 _BACKOFF_JITTER = 0.2
 #: Upper bound for any wait, including a server-sent Retry-After.
 _MAX_WAIT_SECONDS = 30.0
+_NETWORK_ERRORS = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
 
 
 class HttpTransport:
@@ -32,14 +34,14 @@ class HttpTransport:
         timeout: float,
         max_retries: int,
         http_client: httpx.Client | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url
         self._user_agent = user_agent
         self._max_retries = max_retries
         self._http = http_client or httpx.Client(timeout=timeout)
-        self._sleep = sleep
+        self._sleep = sleep or time.sleep
 
     def close(self) -> None:
         self._http.close()
@@ -63,7 +65,13 @@ class HttpTransport:
         if retryable is None:
             retryable = method == "GET" or with_key
         params = {name: value for name, value in (query or {}).items() if value is not None}
-        headers = self._build_headers(body is not None, idempotency_key, authenticated)
+        headers = {"Accept": "application/json", "User-Agent": self._user_agent}
+        if authenticated:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         content = _encode_body(body)
 
         attempt = 0
@@ -74,8 +82,8 @@ class HttpTransport:
                 response = self._http.request(
                     method, self._base_url + path, params=params or None, headers=headers, content=content
                 )
-            except httpx.TransportError as error:
-                # Only transport failures (timeout, DNS, connection reset) are worth retrying.
+            except _NETWORK_ERRORS as error:
+                # Only real network failures (timeout, DNS, connection reset) are worth retrying.
                 if not can_retry:
                     raise TassiNetworkError(f"Cannot reach the Tassi API: {error}") from error
                 self._wait(attempt, None)
@@ -96,16 +104,6 @@ class HttpTransport:
                 raise TassiApiError.from_response(status, response.text, with_key)
             self._wait(attempt, response)
 
-    def _build_headers(self, has_body: bool, idempotency_key: str | None, authenticated: bool) -> dict[str, str]:
-        headers = {"Accept": "application/json", "User-Agent": self._user_agent}
-        if authenticated:
-            headers["Authorization"] = f"Bearer {self._api_key}"
-        if idempotency_key is not None:
-            headers["Idempotency-Key"] = idempotency_key
-        if has_body:
-            headers["Content-Type"] = "application/json"
-        return headers
-
     def _wait(self, attempt: int, response: httpx.Response | None) -> None:
         """0.5 s, 1 s, 2 s... capped at 8 s, +-20 % jitter; or the Retry-After delay when given."""
         retry_after = response.headers.get("Retry-After", "") if response is not None else ""
@@ -121,9 +119,16 @@ def _encode_body(body: Any) -> bytes | None:
     if body is None:
         return None
     try:
-        return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        return json.dumps(body, ensure_ascii=False, separators=(",", ":"), default=_json_default).encode("utf-8")
     except (TypeError, ValueError) as error:
         raise TassiError(f"Request body could not be encoded as JSON: {error}") from error
+
+
+def _json_default(value: Any) -> str:
+    # The API returns decimals as strings, and a JSON number would lose Decimal precision.
+    if isinstance(value, Decimal):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def _decode(text: str) -> Record:

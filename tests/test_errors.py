@@ -6,9 +6,13 @@ import pytest
 
 from tassi import (
     TassiApiError,
+    TassiAuthenticationError,
     TassiConflictError,
     TassiIdempotencyError,
+    TassiInvalidRequestError,
     TassiNotFoundError,
+    TassiPermissionError,
+    TassiRateLimitError,
     TassiServerError,
     TassiUnprocessableEntityError,
 )
@@ -17,7 +21,7 @@ from tassi import (
 def test_reads_a_simple_message() -> None:
     e = TassiApiError.from_response(404, '{"message":"Shipment not found","errors":{}}')
 
-    assert e.kind == "not_found"
+    assert isinstance(e, TassiNotFoundError)
     assert e.messages == ["Shipment not found"]
     assert str(e) == "Shipment not found"
 
@@ -25,7 +29,7 @@ def test_reads_a_simple_message() -> None:
 def test_reads_a_list_of_messages() -> None:
     e = TassiApiError.from_response(422, '{"message":["Name missing",null,42,["nested"]]}')
 
-    assert e.kind == "unprocessable"
+    assert isinstance(e, TassiUnprocessableEntityError)
     assert e.messages == ["Name missing", "42"]
     assert str(e) == "Name missing; 42"
 
@@ -57,7 +61,7 @@ def test_adds_the_error_details_which_carry_the_real_reason() -> None:
 def test_handles_a_body_that_is_not_json() -> None:
     e = TassiApiError.from_response(502, "<html>Bad gateway</html>")
 
-    assert e.kind == "server"
+    assert isinstance(e, TassiServerError)
     assert str(e) == "HTTP error 502 returned by the Tassi API"
     assert e.response_body == "<html>Bad gateway</html>"
 
@@ -79,10 +83,17 @@ def test_maps_a_status_to_its_class(status: int, with_key: bool, error_class: ty
     assert isinstance(e, TassiApiError)
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 429])
-def test_maps_the_other_statuses(status: int) -> None:
-    kinds = {400: "invalid_request", 401: "authentication", 403: "permission", 429: "rate_limit"}
-    assert TassiApiError.from_response(status, "{}").kind == kinds[status]
+@pytest.mark.parametrize(
+    ("status", "error_class"),
+    [
+        (400, TassiInvalidRequestError),
+        (401, TassiAuthenticationError),
+        (403, TassiPermissionError),
+        (429, TassiRateLimitError),
+    ],
+)
+def test_maps_the_other_statuses(status: int, error_class: type[TassiApiError]) -> None:
+    assert isinstance(TassiApiError.from_response(status, "{}"), error_class)
 
 
 def test_an_unlisted_status_is_a_plain_api_error() -> None:
