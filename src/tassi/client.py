@@ -18,12 +18,12 @@ from .errors import TassiInvalidParametersError
 from .resources import Labels, PickupPoints, Rates, Shipments, Tracking, Wallet, WebhookEndpoints
 
 SECRET_KEY_PREFIX = "tassi_sec_"
-SANDBOX_URL = "https://sandbox-api.tassi.pro"
-PRODUCTION_URL = "https://api.tassi.pro"
+_SANDBOX_URL = "https://sandbox-api.tassi.pro"
+_PRODUCTION_URL = "https://api.tassi.pro"
 DEFAULT_TIMEOUT = 10.0
 DEFAULT_MAX_RETRIES = 2
 
-_BASE_URLS = {Environment.SANDBOX: SANDBOX_URL, Environment.PRODUCTION: PRODUCTION_URL}
+_BASE_URLS = {Environment.SANDBOX: _SANDBOX_URL, Environment.PRODUCTION: _PRODUCTION_URL}
 _KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 

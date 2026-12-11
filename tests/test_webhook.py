@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tassi import TassiSignatureVerificationError, Webhook
+from tassi import TassiInvalidParametersError, TassiSignatureVerificationError, Webhook
 
 # Same test vector as the PHP library: signature computed independently with openssl.
 SECRET = "whsec_5b0d6c0f2a7e4e1c9d8b3a2f6e7c1d0a9b8c7d6e5f4a3b2c"
@@ -76,8 +76,9 @@ class TestWebhooks:
         Webhook.verify(PAYLOAD, header("whsec_new"), [SECRET, "whsec_new"], now=NOW)
 
     def test_requires_a_secret(self) -> None:
-        with pytest.raises(TassiSignatureVerificationError, match="No webhook secret"):
-            Webhook.verify(PAYLOAD, header(), "", now=NOW)
+        for secret in ("", []):
+            with pytest.raises(TassiInvalidParametersError, match="No webhook secret"):
+                Webhook.verify(PAYLOAD, header(), secret, now=NOW)
 
     def test_rejects_a_signed_body_that_is_not_an_event(self) -> None:
         body = '{"hello":"world"}'

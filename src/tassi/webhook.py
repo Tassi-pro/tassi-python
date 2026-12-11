@@ -12,7 +12,7 @@ import json
 import time
 from typing import Any
 
-from .errors import TassiSignatureVerificationError
+from .errors import TassiInvalidParametersError, TassiSignatureVerificationError
 
 DEFAULT_TOLERANCE = 300  # seconds, 5 minutes
 
@@ -51,11 +51,14 @@ class Webhook:
         tolerance: int = DEFAULT_TOLERANCE,
         now: int | None = None,
     ) -> None:
-        """Verifies a webhook signature. Pass the RAW body, before any JSON parsing."""
+        """Verifies a webhook signature. Pass the RAW body, before any JSON parsing.
+
+        Raises TassiInvalidParametersError when no secret is given (a configuration error).
+        """
         candidates = [secrets] if isinstance(secrets, str) else list(secrets)
         candidates = [secret for secret in candidates if secret != ""]
         if not candidates:
-            raise TassiSignatureVerificationError("No webhook secret provided.")
+            raise TassiInvalidParametersError(["No webhook secret provided."])
         timestamp, signatures = _parse_header(signature_header or "")
         current = int(time.time()) if now is None else now
         if abs(current - timestamp) > tolerance:

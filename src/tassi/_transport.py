@@ -6,6 +6,7 @@ import json
 import random
 import time
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -20,6 +21,7 @@ _BACKOFF_MAX_SECONDS = 8.0
 _BACKOFF_JITTER = 0.2
 #: Upper bound for any wait, including a server-sent Retry-After.
 _MAX_WAIT_SECONDS = 30.0
+_NETWORK_ERRORS = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
 
 
 class HttpTransport:
@@ -74,8 +76,8 @@ class HttpTransport:
                 response = self._http.request(
                     method, self._base_url + path, params=params or None, headers=headers, content=content
                 )
-            except httpx.TransportError as error:
-                # Only transport failures (timeout, DNS, connection reset) are worth retrying.
+            except _NETWORK_ERRORS as error:
+                # Only real network failures (timeout, DNS, connection reset) are worth retrying.
                 if not can_retry:
                     raise TassiNetworkError(f"Cannot reach the Tassi API: {error}") from error
                 self._wait(attempt, None)
@@ -121,9 +123,16 @@ def _encode_body(body: Any) -> bytes | None:
     if body is None:
         return None
     try:
-        return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        return json.dumps(body, ensure_ascii=False, separators=(",", ":"), default=_json_default).encode("utf-8")
     except (TypeError, ValueError) as error:
         raise TassiError(f"Request body could not be encoded as JSON: {error}") from error
+
+
+def _json_default(value: Any) -> str:
+    # The API returns decimals as strings, and a JSON number would lose Decimal precision.
+    if isinstance(value, Decimal):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def _decode(text: str) -> Record:

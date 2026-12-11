@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Any
 
 from .constants import Currency
 from .errors import TassiInvalidParametersError
 
-_WEIGHT_PROBLEM = "The parcel weight must be greater than 0 kg."
+_WEIGHT_PROBLEM = "The package weight must be greater than 0 kg."
 _PICKUP_POINT_PROBLEM = "The pickup point is required."
 _REQUIRED_CUSTOMER_FIELDS: list[tuple[str, str]] = [
     ("firstname", "first name"),
@@ -60,19 +62,19 @@ def _customer_problems(params: Mapping[str, Any]) -> list[str]:
         return []
     customer = params.get("customer")
     if not isinstance(customer, Mapping):
-        return ["The recipient is required."]
+        return ["The customer is required."]
     problems = []
     for field, label in _REQUIRED_CUSTOMER_FIELDS:
         if _is_blank(customer.get(field)):
             suffix = ", even with GPS coordinates" if field == "address" else ""
-            problems.append(f"Recipient: {label} is required{suffix}.")
+            problems.append(f"Customer: {label} is required{suffix}.")
     return problems
 
 
 def _package_problems(params: Mapping[str, Any], international: bool) -> list[str]:
     parcel = params.get("package")
     if not isinstance(parcel, Mapping):
-        return ["The parcel is required."]
+        return ["The package is required."]
     problems: list[str] = []
     if not _is_positive_number(parcel.get("weight")):
         problems.append(_WEIGHT_PROBLEM)
@@ -81,7 +83,7 @@ def _package_problems(params: Mapping[str, Any], international: bool) -> list[st
         problems.append("Only the euro (EUR) is accepted.")
     items = parcel.get("items")
     if not isinstance(items, (list, tuple)) or len(items) == 0:
-        problems.append("The parcel must contain at least one item.")
+        problems.append("The package must contain at least one item.")
     else:
         for index, item in enumerate(items, start=1):
             problems.extend(_item_problems(item, index, international))
@@ -93,21 +95,34 @@ def _item_problems(item: Any, position: int, international: bool) -> list[str]:
         return [f"Item {position}: invalid format."]
     problems: list[str] = []
     if _is_blank(item.get("description")):
-        problems.append(f"Item {position}: the description is required.")
+        problems.append(f"Item {position}: description is required.")
     quantity: Any | None = item.get("quantity")
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
-        problems.append(f"Item {position}: the quantity must be an integer of at least 1.")
+        problems.append(f"Item {position}: quantity must be an integer of at least 1.")
     unit_value = item.get("unit_value")
-    if isinstance(unit_value, bool) or not isinstance(unit_value, (int, float)) or unit_value < 0:
-        problems.append(f"Item {position}: the unit value is required.")
+    number = _as_number(unit_value)
+    if number is None or number < 0:
+        problems.append(f"Item {position}: unit value is required.")
     # Customs need the HS code of every item crossing a border.
     if international and _is_blank(item.get("hs_code")):
-        problems.append(f"Item {position}: the HS code is required for an international shipment.")
+        problems.append(f"Item {position}: HS code is required for an international shipment.")
     return problems
 
 
+def _as_number(value: Any) -> float | None:
+    """The value as a finite number, or None. Accepts int, float, Decimal and numeric strings, like PHP's is_numeric."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal, str)):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _is_positive_number(value: Any) -> bool:
-    return not isinstance(value, bool) and isinstance(value, (int, float)) and value > 0
+    number = _as_number(value)
+    return number is not None and number > 0
 
 
 def _is_blank(value: Any) -> bool:

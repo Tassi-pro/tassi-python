@@ -31,6 +31,8 @@ class WebhookEndpoints(Resource):
         """
         if not url.startswith("https://"):
             raise TassiInvalidParametersError(["A webhook URL must start with https://"])
+        if isinstance(enabled_events, str):
+            raise TassiInvalidParametersError(["enabled_events must be a list of event names, not a string."])
         body: Record = {
             "url": url,
             "enabled_events": list(enabled_events if enabled_events is not None else ALL_EVENTS),

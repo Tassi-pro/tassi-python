@@ -16,7 +16,7 @@ TassiError
 from __future__ import annotations
 
 import json
-from typing import Any, ClassVar
+from typing import Any
 
 
 class TassiError(Exception):
@@ -25,8 +25,6 @@ class TassiError(Exception):
 
 class TassiApiError(TassiError):
     """The API answered with an error status. API format: {message, errors, model}."""
-
-    kind: ClassVar[str] = "other"
 
     def __init__(
         self,
@@ -61,31 +59,27 @@ class TassiApiError(TassiError):
 
 
 class TassiInvalidRequestError(TassiApiError):
-    kind = "invalid_request"
+    """The request is invalid (400)."""
 
 
 class TassiAuthenticationError(TassiApiError):
-    kind = "authentication"
+    """Missing or invalid API key (401)."""
 
 
 class TassiPermissionError(TassiApiError):
-    kind = "permission"
+    """The key may not do this (403)."""
 
 
 class TassiNotFoundError(TassiApiError):
-    kind = "not_found"
+    """The resource does not exist (404)."""
 
 
 class TassiConflictError(TassiApiError):
     """The current state forbids the operation (e.g. a disabled webhook endpoint)."""
 
-    kind = "conflict"
-
 
 class TassiIdempotencyError(TassiConflictError):
     """The same Idempotency-Key is still being processed: retry later with the same key."""
-
-    kind = "idempotency"
 
     @property
     def is_temporary(self) -> bool:
@@ -95,11 +89,9 @@ class TassiIdempotencyError(TassiConflictError):
 class TassiUnprocessableEntityError(TassiApiError):
     """Business rule: no route, insufficient funds..."""
 
-    kind = "unprocessable"
-
 
 class TassiRateLimitError(TassiApiError):
-    kind = "rate_limit"
+    """Too many requests (429)."""
 
     @property
     def is_temporary(self) -> bool:
@@ -107,7 +99,7 @@ class TassiRateLimitError(TassiApiError):
 
 
 class TassiServerError(TassiApiError):
-    kind = "server"
+    """The Tassi API failed (5xx)."""
 
     @property
     def is_temporary(self) -> bool:
