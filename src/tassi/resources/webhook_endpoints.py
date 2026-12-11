@@ -64,4 +64,4 @@ class WebhookEndpoints(Resource):
 
     def test(self, id: int) -> Record:
         """Sends a signed "ping" event right away, without retries."""
-        return self._transport.request("POST", f"{_PATH}/{assert_positive_id(id)}/test", retryable=False)
+        return self._transport.request("POST", f"{_PATH}/{assert_positive_id(id)}/test")

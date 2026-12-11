@@ -39,9 +39,20 @@ class TassiApiError(TassiError):
         messages, errors, model = _parse_error_body(body)
         summary = "; ".join(messages) if messages else f"HTTP error {status} returned by the Tassi API"
         # The details carry the real reason: "Package invalid" alone says nothing.
-        details = _error_details(errors)
+        # {base: ["..."], weight: ["..."]} -> ["...", "weight: ..."]
+        details = [
+            detail if field == "base" else f"{field}: {detail}"
+            for field, raw in errors.items()
+            for detail in _read_messages(raw)
+        ]
         message = f"{summary}: {'; '.join(details)}" if details else summary
-        error_class = _error_class_for(status, with_idempotency_key)
+        error_class: type[TassiApiError]
+        if status == 409:
+            error_class = TassiIdempotencyError if with_idempotency_key else TassiConflictError
+        elif status >= 500:
+            error_class = TassiServerError
+        else:
+            error_class = _CLASS_BY_STATUS.get(status, TassiApiError)
         return error_class(message, status, messages, errors, model, body)
 
 
@@ -122,14 +133,6 @@ _CLASS_BY_STATUS: dict[int, type[TassiApiError]] = {
 }
 
 
-def _error_class_for(status: int, with_idempotency_key: bool) -> type[TassiApiError]:
-    if status == 409:
-        return TassiIdempotencyError if with_idempotency_key else TassiConflictError
-    if status >= 500:
-        return TassiServerError
-    return _CLASS_BY_STATUS.get(status, TassiApiError)
-
-
 def _parse_error_body(body: str) -> tuple[list[str], dict[str, Any], str | None]:
     try:
         data = json.loads(body)
@@ -147,23 +150,14 @@ def _parse_error_body(body: str) -> tuple[list[str], dict[str, Any], str | None]
     )
 
 
-def _error_details(errors: dict[str, Any]) -> list[str]:
-    """{base: ["..."], weight: ["..."]} -> ["...", "weight: ..."]."""
-    details: list[str] = []
-    for field, raw in errors.items():
-        for detail in _read_messages(raw):
-            details.append(detail if field == "base" else f"{field}: {detail}")
-    return details
-
-
 def _read_messages(raw: Any) -> list[str]:
     if isinstance(raw, str):
         return [raw]
     if not isinstance(raw, list):
         return []
-    return [_scalar_to_str(item) for item in raw if isinstance(item, (str, int, float, bool))]
-
-
-def _scalar_to_str(value: Any) -> str:
-    # Same text as JSON: "true", not "True".
-    return json.dumps(value) if isinstance(value, bool) else str(value)
+    # Booleans read as JSON ("true"), not as Python ("True").
+    return [
+        json.dumps(item) if isinstance(item, bool) else str(item)
+        for item in raw
+        if isinstance(item, (str, int, float, bool))
+    ]

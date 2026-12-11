@@ -10,8 +10,6 @@ from typing import Any
 from .constants import Currency
 from .errors import TassiInvalidParametersError
 
-_WEIGHT_PROBLEM = "The package weight must be greater than 0 kg."
-_PICKUP_POINT_PROBLEM = "The pickup point is required."
 _REQUIRED_CUSTOMER_FIELDS: list[tuple[str, str]] = [
     ("firstname", "first name"),
     ("lastname", "last name"),
@@ -21,39 +19,20 @@ _REQUIRED_CUSTOMER_FIELDS: list[tuple[str, str]] = [
 ]
 
 
-def validate_rates_params(params: Mapping[str, Any]) -> None:
-    problems: list[str] = []
-    if not params.get("pickup_point_id"):
-        problems.append(_PICKUP_POINT_PROBLEM)
-    destination = params.get("destination")
-    if not isinstance(destination, Mapping) or not destination.get("country_code"):
-        problems.append("The destination country is required.")
-    parcel = params.get("package")
-    if not _is_positive_number(parcel.get("weight") if isinstance(parcel, Mapping) else None):
-        problems.append(_WEIGHT_PROBLEM)
-    _throw_if_any(problems)
-
-
 def validate_shipment_params(params: Mapping[str, Any], international: bool) -> None:
-    _throw_if_any(
-        [
-            *_pickup_point_problems(params),
-            *_customer_problems(params),
-            *_package_problems(params, international),
-        ]
-    )
+    problems: list[str] = []
+    if params.get("pickup_point_id") is None and params.get("pickup_point") is None:
+        problems.append("The pickup point is required.")
+    problems.extend(_customer_problems(params))
+    problems.extend(_package_problems(params, international))
+    if problems:
+        raise TassiInvalidParametersError(problems)
 
 
 def assert_positive_id(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise TassiInvalidParametersError(["An ID must be a positive integer."])
     return int(value)
-
-
-def _pickup_point_problems(params: Mapping[str, Any]) -> list[str]:
-    if params.get("pickup_point_id") is None and params.get("pickup_point") is None:
-        return [_PICKUP_POINT_PROBLEM]
-    return []
 
 
 def _customer_problems(params: Mapping[str, Any]) -> list[str]:
@@ -76,8 +55,8 @@ def _package_problems(params: Mapping[str, Any], international: bool) -> list[st
     if not isinstance(parcel, Mapping):
         return ["The package is required."]
     problems: list[str] = []
-    if not _is_positive_number(parcel.get("weight")):
-        problems.append(_WEIGHT_PROBLEM)
+    if not is_positive_number(parcel.get("weight")):
+        problems.append("The package weight must be greater than 0 kg.")
     currency = parcel.get("currency")
     if currency is not None and str(currency).upper() != Currency.EUR:
         problems.append("Only the euro (EUR) is accepted.")
@@ -96,7 +75,7 @@ def _item_problems(item: Any, position: int, international: bool) -> list[str]:
     problems: list[str] = []
     if _is_blank(item.get("description")):
         problems.append(f"Item {position}: description is required.")
-    quantity: Any | None = item.get("quantity")
+    quantity = item.get("quantity")
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
         problems.append(f"Item {position}: quantity must be an integer of at least 1.")
     unit_value = item.get("unit_value")
@@ -120,15 +99,10 @@ def _as_number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _is_positive_number(value: Any) -> bool:
+def is_positive_number(value: Any) -> bool:
     number = _as_number(value)
     return number is not None and number > 0
 
 
 def _is_blank(value: Any) -> bool:
     return value is None or str(value).strip() == ""
-
-
-def _throw_if_any(problems: list[str]) -> None:
-    if problems:
-        raise TassiInvalidParametersError(problems)

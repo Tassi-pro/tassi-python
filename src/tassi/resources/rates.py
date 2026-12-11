@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from .._types import Record
-from .._validation import validate_rates_params
+from .._validation import is_positive_number
+from ..errors import TassiInvalidParametersError
 from ._resource import Resource
 
 
@@ -14,7 +15,17 @@ class Rates(Resource):
 
         The total_price of each option is the amount to charge: it is held on the wallet at confirmation.
         """
-        validate_rates_params(params)
+        problems: list[str] = []
+        if not params.get("pickup_point_id"):
+            problems.append("The pickup point is required.")
+        destination = params.get("destination")
+        if not isinstance(destination, Mapping) or not destination.get("country_code"):
+            problems.append("The destination country is required.")
+        package = params.get("package")
+        if not is_positive_number(package.get("weight") if isinstance(package, Mapping) else None):
+            problems.append("The package weight must be greater than 0 kg.")
+        if problems:
+            raise TassiInvalidParametersError(problems)
         # Creates nothing: safe to retry without an idempotency key.
         return self._transport.request("POST", "/rates", body=params, retryable=True)
 

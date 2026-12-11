@@ -14,14 +14,12 @@ from typing import Any
 
 from .errors import TassiInvalidParametersError, TassiSignatureVerificationError
 
-DEFAULT_TOLERANCE = 300  # seconds, 5 minutes
-
 Payload = str | bytes
 Secrets = str | list[str] | tuple[str, ...]
 
 
 class Webhook:
-    DEFAULT_TOLERANCE = DEFAULT_TOLERANCE
+    DEFAULT_TOLERANCE = 300  # seconds, 5 minutes
 
     @staticmethod
     def construct_event(
