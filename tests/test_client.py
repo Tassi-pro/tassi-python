@@ -15,6 +15,7 @@ from tassi import (
     TassiNetworkError,
     TassiServerError,
     TassiUnprocessableEntityError,
+    __version__,
 )
 
 from .helpers import body_of, json_response, make_client
@@ -30,7 +31,7 @@ def test_sends_the_key_the_user_agent_and_the_json() -> None:
     assert str(request.url) == "https://sandbox-api.tassi.pro/rates"
     assert request.method == "POST"
     assert request.headers["Authorization"] == "Bearer tassi_sec_mkp_test"
-    assert request.headers["User-Agent"].startswith("tassi-python/0.1.0 Python/3.")
+    assert request.headers["User-Agent"].startswith(f"tassi-python/{__version__} Python/3.")
     assert request.headers["Content-Type"] == "application/json"
     assert body_of(request) == params
 
