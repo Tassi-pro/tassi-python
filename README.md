@@ -1,340 +1,74 @@
-# Tassi Python SDK
+# Tassi for Python
 
-SDK Python officiel pour l'API Tassi - Solution complète de logistique et d'expédition.
-
-> **Nouveau ?** Consultez le [Guide de démarrage rapide](QUICKSTART.md) pour une installation pas à pas.
-
-## Table des matières
-
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Ressources disponibles](#ressources-disponibles)
-  - [Package](#package)
-  - [Shipment](#shipment)
-  - [Marketplace](#marketplace)
-- [Gestion des erreurs](#gestion-des-erreurs)
-- [Tests](#tests)
-- [Support](#support-et-contribution)
-
-## Installation
-
-### Prérequis
-- Python 3.8 ou supérieur
-- pip installé
-
-### Installation depuis GitHub
+Official Python library for the [Tassi](https://tassi.pro) logistics API. Server-side only: it uses your secret key.
 
 ```bash
-# Créer un environnement virtuel (recommandé)
-python3 -m venv venv
-source venv/bin/activate  # Linux/Mac
-# OU
-venv\Scripts\activate     # Windows
-
-# Installer le SDK
-pip install git+https://github.com/Tassi-pro/tassi-python.git
+pip install tassi
 ```
 
-### Vérification
+Python 3.9 or later. The only dependency is `httpx`.
 
-```bash
-python -c "from tassi import Tassi; print('Version:', Tassi.VERSION)"
-```
-
-## Configuration
-
-```python
-from tassi import Tassi
-
-Tassi.set_api_key("votre_cle_api")
-Tassi.set_environment("sandbox")  # ou "live"
-```
-
-### Configuration avec variables d'environnement
+## Quick start
 
 ```python
 import os
-from dotenv import load_dotenv
-from tassi import Tassi
 
-load_dotenv()
+from tassi import IdempotencyKey, OptionType, Shipments, TassiClient
 
-Tassi.set_api_key(os.getenv('TASSI_API_KEY'))
-Tassi.set_environment(os.getenv('TASSI_ENVIRONMENT', 'sandbox'))
-```
-
----
-
-## Ressources disponibles
-
-### Package
-
-Gestion des colis : consultation, mise à jour et suivi.
-
-#### Lister tous les packages
-
-```python
-from tassi import Package
-
-result = Package.all()
-
-for pkg in result.packages:
-    print(f"{pkg.tracking_number} - {pkg.status}")
-```
-
-#### Récupérer un package
-
-```python
-package = Package.retrieve(4)
-
-print(f"ID: {package.id}")
-print(f"Tracking: {package.tracking_number}")
-print(f"Status: {package.status}")
-print(f"Description: {package.description}")
-print(f"Poids: {package.weight}")
-print(f"Dimensions: {package.dimensions}")
-print(f"Valeur déclarée: {package.declared_value} {package.currency}")
-```
-
-#### Mettre à jour un package
-
-```python
-updated = Package.update(4, {
-    "description": "Nouvelle description",
-    "weight": "15.0"
-})
-
-print(f"Description: {updated.description}")
-print(f"Poids: {updated.weight}")
-```
-
-#### Méthodes disponibles
-
-| Méthode | Description |
-|---------|-------------|
-| `Package.all(params=None)` | Liste tous les packages |
-| `Package.retrieve(id)` | Récupère un package par ID |
-| `Package.update(id, params)` | Met à jour un package |
-
----
-
-### Shipment
-
-Création et confirmation des expéditions.
-
-#### Créer une expédition
-
-La création retourne les options de livraison disponibles.
-
-```python
-from tassi import Shipment
-
-shipment_data = {
-    "marketplace_id": "1",
-    "customer": {
-        "first_name": "John",
-        "last_name": "Doe",
-        "email": "john@example.com",
-        "address": "123 Main St",
-        "city": "Cotonou",
-        "country_code": "BJ"
-    },
-    "pickup_point_id": 4,
-    "package": {
-        "description": "Colis test",
-        "weight": 5,
-        "dimensions": "10x10x10",
-        "declared_value": "100",
-        "currency": "XOF",
-        "insurance": False
-    }
-}
-
-result = Shipment.create(shipment_data)
-
-for option in result.delivery_options:
-    print(f"Type: {option.option_type}")
-    print(f"Coût: {option.cost}")
-    print(f"Délai: {option.estimated_days} jour(s)")
-    print(f"Route ID: {option.route.id}")
-    print("---")
-```
-
-#### Confirmer une expédition
-
-Après avoir choisi une option, confirmer avec le `route_id`.
-
-```python
-route_id = result.delivery_options[0].route.id
-
-confirmation = Shipment.confirm(route_id=route_id)
-
-print(f"Message: {confirmation.message}")
-print(f"Action: {confirmation.movement.action}")
-print(f"Montant: {confirmation.movement.amount}")
-```
-
-#### Méthodes disponibles
-
-| Méthode | Description |
-|---------|-------------|
-| `Shipment.create(params)` | Crée une expédition, retourne les options |
-| `Shipment.confirm(route_id)` | Confirme l'expédition avec la route choisie |
-
----
-
-### Marketplace
-
-Gestion des marketplaces et de leurs portefeuilles.
-
-#### Récupérer une marketplace
-
-```python
-from tassi import Marketplace
-
-marketplace = Marketplace.retrieve(1)
-
-print(f"Nom: {marketplace.name}")
-print(f"API Name: {marketplace.api_name}")
-print(f"Website: {marketplace.website}")
-print(f"Active: {marketplace.is_active}")
-print(f"Pays: {marketplace.country_code}")
-print(f"Packages: {marketplace.packages_count}")
-print(f"Clients: {marketplace.customers_count}")
-```
-
-#### Mettre à jour une marketplace
-
-```python
-updated = Marketplace.update(1, {
-    "website": "nouveau-site.com",
-    "is_active": True
-})
-
-print(f"Website: {updated.website}")
-```
-
-#### Consulter l'historique du portefeuille
-
-```python
-marketplace = Marketplace.retrieve(1)
-history = marketplace.get_wallet_history()
-
-print(f"Nombre de mouvements: {len(history.wallet_movements)}")
-
-for movement in history.wallet_movements:
-    print(f"{movement.action}: {movement.amount} - {movement.description}")
-    print(f"Date: {movement.created_at}")
-    print("---")
-```
-
-#### Méthodes disponibles
-
-| Méthode | Description |
-|---------|-------------|
-| `Marketplace.retrieve(id)` | Récupère une marketplace |
-| `Marketplace.update(id, params)` | Met à jour une marketplace |
-| `marketplace.get_wallet_history()` | Historique du portefeuille |
-
----
-
-## Gestion des erreurs
-
-```python
-from tassi import Package, Shipment
-from tassi.error import (
-    TassiError,
-    InvalidRequestError,
-    ApiConnectionError,
-    AuthenticationError,
-    NotFoundError,
-    ValidationError
+tassi = TassiClient(
+    os.environ["TASSI_SECRET_KEY"],  # tassi_sec_...
+    environment="sandbox",  # or "production"
 )
 
-try:
-    package = Package.retrieve(99999)
-except NotFoundError:
-    print("Ressource non trouvée")
-except ApiConnectionError as e:
-    print(f"Erreur API (HTTP {e.http_status}): {e}")
-except InvalidRequestError as e:
-    print(f"Paramètres invalides: {e}")
-except AuthenticationError:
-    print("Erreur d'authentification - vérifiez votre clé API")
-except TassiError as e:
-    print(f"Erreur: {e}")
+quote = tassi.rates.get(
+    {
+        "pickup_point_id": 109,
+        "destination": {"city": "Cotonou", "country_code": "BJ", "latitude": 6.3654, "longitude": 2.4183},
+        "package": {"weight": 1.2},
+    }
+)
+
+created = tassi.shipments.create(params, idempotency_key=IdempotencyKey.for_order("1001", "create"))
+option = Shipments.find_option(created, OptionType.STANDARD)
+tassi.shipments.confirm(option["route"]["id"], idempotency_key=IdempotencyKey.for_order("1001", "confirm"))
 ```
 
-### Types d'erreurs
+Charge your customer the rate's `total_price`, never the delivery option's `cost` (it excludes the Tassi commission).
 
-| Exception | Description |
-|-----------|-------------|
-| `TassiError` | Erreur de base |
-| `InvalidRequestError` | Paramètres invalides |
-| `ApiConnectionError` | Erreur HTTP |
-| `AuthenticationError` | Authentification échouée |
-| `NotFoundError` | Ressource non trouvée (404) |
-| `ValidationError` | Validation échouée |
+Resources: `rates`, `shipments`, `labels`, `tracking`, `pickup_points`, `webhook_endpoints`, `wallet`. Payloads and responses are plain dicts with the API's field names. For an endpoint not covered yet: `tassi.request(method, path, ...)`.
 
----
+## Errors
 
-## Tests
+Every error extends `TassiError`:
 
-```bash
-# Installer les dépendances de dev
-pip install -e .[dev]
+| Error                         | When                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem.                                                           |
+| `TassiApiError`               | The API answered with an error: `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`... See `status`, `kind` and `is_temporary`. |
+| `TassiNetworkError`           | No answer after the retries. Retry later with the same idempotency key.                                             |
 
-# Lancer les tests
-pytest
+## Idempotency
 
-# Avec couverture
-pytest --cov=tassi
+Every create, confirm and cancel sends an `Idempotency-Key`, random unless you pass `idempotency_key=`. Reads and writes sent with a key are retried on network errors, 429 and 5xx.
+
+## Webhooks
+
+```python
+from tassi import Webhook
+
+event = Webhook.construct_event(
+    raw_body,  # the raw request body, before any JSON parsing
+    request.headers.get("Tassi-Signature"),
+    os.environ["TASSI_WEBHOOK_SECRET"],
+)
 ```
 
----
+A bad or old signature raises `TassiSignatureVerificationError`.
 
-## Structure du projet
+## Documentation
 
-```
-tassi-python/
-├── tassi/
-│   ├── __init__.py
-│   ├── tassi.py           # Configuration
-│   ├── package.py         # Ressource Package
-│   ├── shipment.py        # Ressource Shipment
-│   ├── marketplace.py     # Ressource Marketplace
-│   ├── resource.py        # Classe de base
-│   ├── requestor.py       # Client HTTP
-│   ├── error.py           # Exceptions
-│   └── util.py            # Utilitaires
-├── tests/
-├── setup.py
-└── README.md
-```
+API reference and guides: [docs.tassi.pro](https://docs.tassi.pro).
 
----
+## License
 
-## Support et contribution
-
-- **Issues** : [GitHub Issues](https://github.com/Tassi-pro/tassi-python/issues)
-- **Documentation API** : https://tassi-api.exanora.com
-
-### Contribution
-
-1. Fork le projet
-2. Créer une branche (`git checkout -b feature/ma-feature`)
-3. Commit (`git commit -am 'Ajout feature'`)
-4. Push (`git push origin feature/ma-feature`)
-5. Créer une Pull Request
-
----
-
-## Informations
-
-- **Version** : 1.0.0
-- **Python** : >= 3.8
-- **Licence** : MIT
-
----
-
-**Tassi Python SDK** - Simplifiez vos intégrations logistiques
+MIT
