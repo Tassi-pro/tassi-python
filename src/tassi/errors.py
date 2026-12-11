@@ -1,17 +1,4 @@
-"""Error classes, named like the PHP and Node.js libraries.
-
-TassiError
-+-- TassiApiError (the API answered with an error status)
-|   +-- TassiInvalidRequestError 400        +-- TassiUnprocessableEntityError 422
-|   +-- TassiAuthenticationError 401        +-- TassiRateLimitError 429
-|   +-- TassiPermissionError 403            +-- TassiServerError 5xx
-|   +-- TassiNotFoundError 404
-|   +-- TassiConflictError 409
-|       +-- TassiIdempotencyError 409, request sent with an Idempotency-Key
-+-- TassiNetworkError (no answer after the retries)
-+-- TassiInvalidParametersError (rejected before the call)
-+-- TassiSignatureVerificationError (webhook)
-"""
+"""Every error extends TassiError; API errors extend TassiApiError, one subclass per status."""
 
 from __future__ import annotations
 
