@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 from .constants import Currency
 from .errors import TassiInvalidParametersError
 
 _WEIGHT_PROBLEM = "The parcel weight must be greater than 0 kg."
 _PICKUP_POINT_PROBLEM = "The pickup point is required."
-_REQUIRED_CUSTOMER_FIELDS: List[Tuple[str, str]] = [
+_REQUIRED_CUSTOMER_FIELDS: list[tuple[str, str]] = [
     ("firstname", "first name"),
     ("lastname", "last name"),
     ("email", "email"),
@@ -20,7 +20,7 @@ _REQUIRED_CUSTOMER_FIELDS: List[Tuple[str, str]] = [
 
 
 def validate_rates_params(params: Mapping[str, Any]) -> None:
-    problems: List[str] = []
+    problems: list[str] = []
     if not params.get("pickup_point_id"):
         problems.append(_PICKUP_POINT_PROBLEM)
     destination = params.get("destination")
@@ -48,13 +48,13 @@ def assert_positive_id(value: Any) -> int:
     return int(value)
 
 
-def _pickup_point_problems(params: Mapping[str, Any]) -> List[str]:
+def _pickup_point_problems(params: Mapping[str, Any]) -> list[str]:
     if params.get("pickup_point_id") is None and params.get("pickup_point") is None:
         return [_PICKUP_POINT_PROBLEM]
     return []
 
 
-def _customer_problems(params: Mapping[str, Any]) -> List[str]:
+def _customer_problems(params: Mapping[str, Any]) -> list[str]:
     # An existing Tassi customer replaces the inline customer details.
     if params.get("customer_id") is not None:
         return []
@@ -69,11 +69,11 @@ def _customer_problems(params: Mapping[str, Any]) -> List[str]:
     return problems
 
 
-def _package_problems(params: Mapping[str, Any], international: bool) -> List[str]:
+def _package_problems(params: Mapping[str, Any], international: bool) -> list[str]:
     parcel = params.get("package")
     if not isinstance(parcel, Mapping):
         return ["The parcel is required."]
-    problems: List[str] = []
+    problems: list[str] = []
     if not _is_positive_number(parcel.get("weight")):
         problems.append(_WEIGHT_PROBLEM)
     currency = parcel.get("currency")
@@ -88,13 +88,13 @@ def _package_problems(params: Mapping[str, Any], international: bool) -> List[st
     return problems
 
 
-def _item_problems(item: Any, position: int, international: bool) -> List[str]:
+def _item_problems(item: Any, position: int, international: bool) -> list[str]:
     if not isinstance(item, Mapping):
         return [f"Item {position}: invalid format."]
-    problems: List[str] = []
+    problems: list[str] = []
     if _is_blank(item.get("description")):
         problems.append(f"Item {position}: the description is required.")
-    quantity: Optional[Any] = item.get("quantity")
+    quantity: Any | None = item.get("quantity")
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
         problems.append(f"Item {position}: the quantity must be an integer of at least 1.")
     unit_value = item.get("unit_value")
@@ -114,6 +114,6 @@ def _is_blank(value: Any) -> bool:
     return value is None or str(value).strip() == ""
 
 
-def _throw_if_any(problems: List[str]) -> None:
+def _throw_if_any(problems: list[str]) -> None:
     if problems:
         raise TassiInvalidParametersError(problems)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Optional
+from typing import Any
 
 from .._types import Record
 from .._validation import validate_rates_params
@@ -19,7 +19,7 @@ class Rates(Resource):
         return self._transport.request("POST", "/rates", body=params, retryable=True)
 
     @staticmethod
-    def find(response: Mapping[str, Any], option_type: str) -> Optional[Record]:
+    def find(response: Mapping[str, Any], option_type: str) -> Record | None:
         """The rate of one option type in a get() response."""
         for rate in response.get("rates") or []:
             if isinstance(rate, dict) and rate.get("option_type") == option_type:

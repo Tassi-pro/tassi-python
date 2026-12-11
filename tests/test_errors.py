@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Type
 
 import pytest
 
@@ -73,7 +72,7 @@ def test_handles_a_body_that_is_not_json() -> None:
         (503, False, TassiServerError),
     ],
 )
-def test_maps_a_status_to_its_class(status: int, with_key: bool, error_class: Type[TassiApiError]) -> None:
+def test_maps_a_status_to_its_class(status: int, with_key: bool, error_class: type[TassiApiError]) -> None:
     e = TassiApiError.from_response(status, "{}", with_key)
 
     assert type(e) is error_class

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, Optional
+from typing import Any
 
 from .._types import Record
 from .._validation import assert_positive_id
@@ -21,9 +21,9 @@ class WebhookEndpoints(Resource):
         self,
         url: str,
         *,
-        enabled_events: Optional[Sequence[str]] = None,
-        description: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
+        enabled_events: Sequence[str] | None = None,
+        description: str | None = None,
+        idempotency_key: str | None = None,
     ) -> Record:
         """{webhook_endpoint: {..., secret}}. Subscribes to every event unless enabled_events is given.
 
@@ -54,7 +54,7 @@ class WebhookEndpoints(Resource):
     def delete(self, id: int) -> None:
         self._transport.request("DELETE", f"{_PATH}/{assert_positive_id(id)}", retryable=True)
 
-    def roll_secret(self, id: int, *, idempotency_key: Optional[str] = None) -> Record:
+    def roll_secret(self, id: int, *, idempotency_key: str | None = None) -> Record:
         """New secret, active at once: verify with both the old and the new one during the switch."""
         return self._transport.request(
             "POST", f"{_PATH}/{assert_positive_id(id)}/roll_secret", idempotency_key=self._key(idempotency_key)

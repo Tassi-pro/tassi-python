@@ -1,22 +1,22 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 import httpx
 
 from tassi import TassiClient
 
-Prepared = Union[httpx.Response, Exception]
+Prepared = httpx.Response | Exception
 
 
 class Recorder:
     def __init__(self) -> None:
-        self.calls: List[httpx.Request] = []
-        self.sleeps: List[float] = []
+        self.calls: list[httpx.Request] = []
+        self.sleeps: list[float] = []
 
 
-def make_client(prepared: Optional[List[Prepared]] = None, **options: Any) -> tuple[TassiClient, Recorder]:
+def make_client(prepared: list[Prepared] | None = None, **options: Any) -> tuple[TassiClient, Recorder]:
     """Client whose HTTP layer returns the prepared responses and records the requests."""
     recorder = Recorder()
     queue = list(prepared or [])
@@ -40,7 +40,7 @@ def make_client(prepared: Optional[List[Prepared]] = None, **options: Any) -> tu
     return client, recorder
 
 
-def json_response(status: int, body: Any, headers: Optional[Dict[str, str]] = None) -> httpx.Response:
+def json_response(status: int, body: Any, headers: dict[str, str] | None = None) -> httpx.Response:
     return httpx.Response(status, json=body, headers=headers)
 
 

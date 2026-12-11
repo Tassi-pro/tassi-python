@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import copy
-from typing import Any, Callable, Dict, List
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
@@ -10,7 +11,7 @@ from tassi import Rates, Shipments, TassiInvalidParametersError
 
 from .helpers import body_of, json_response, make_client
 
-SHIPMENT: Dict[str, Any] = {
+SHIPMENT: dict[str, Any] = {
     "pickup_point_id": 109,
     "customer": {
         "firstname": "Awa",
@@ -30,13 +31,13 @@ SHIPMENT: Dict[str, Any] = {
 }
 
 
-def shipment(**package: Any) -> Dict[str, Any]:
+def shipment(**package: Any) -> dict[str, Any]:
     params = copy.deepcopy(SHIPMENT)
     params["package"].update(package)
     return params
 
 
-def problems(call: Callable[[], object]) -> List[str]:
+def problems(call: Callable[[], object]) -> list[str]:
     with pytest.raises(TassiInvalidParametersError) as info:
         call()
     return info.value.problems

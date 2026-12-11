@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 import pytest
 
@@ -86,6 +85,6 @@ class TestWebhooks:
             Webhook.construct_event(body, Webhook.signature_header(body, NOW, SECRET), SECRET, now=NOW)
 
     @pytest.mark.parametrize("bad", [None, "", "t=1762871525", "v1=abc", "t=abc,v1=abc"])
-    def test_rejects_a_malformed_header(self, bad: Optional[str]) -> None:
+    def test_rejects_a_malformed_header(self, bad: str | None) -> None:
         with pytest.raises(TassiSignatureVerificationError):
             Webhook.verify(PAYLOAD, bad, SECRET, now=NOW)

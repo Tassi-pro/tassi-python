@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import platform
 import re
+from collections.abc import Callable
 from types import TracebackType
-from typing import Any, Callable, Dict, Optional, Type
+from typing import Any
 
 import httpx
 
@@ -48,11 +49,11 @@ class TassiClient:
         environment: str = Environment.SANDBOX,
         timeout: float = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
-        user_agent_suffix: Optional[str] = None,
+        user_agent_suffix: str | None = None,
         # Internal, not part of the public API: Tassi staging and tests only.
-        _base_url: Optional[str] = None,
-        _http_client: Optional[httpx.Client] = None,
-        _sleep: Optional[Callable[[float], None]] = None,
+        _base_url: str | None = None,
+        _http_client: httpx.Client | None = None,
+        _sleep: Callable[[float], None] | None = None,
     ) -> None:
         """
         api_key: your secret key (tassi_sec_...). Read it from the environment.
@@ -79,7 +80,7 @@ class TassiClient:
             for part in (f"tassi-python/{__version__}", f"Python/{platform.python_version()}", user_agent_suffix)
             if part
         )
-        kwargs: Dict[str, Any] = {} if _sleep is None else {"sleep": _sleep}
+        kwargs: dict[str, Any] = {} if _sleep is None else {"sleep": _sleep}
         self._transport = HttpTransport(
             api_key=api_key,
             base_url=base_url,
@@ -102,10 +103,10 @@ class TassiClient:
         method: str,
         path: str,
         *,
-        query: Optional[Dict[str, Any]] = None,
+        query: dict[str, Any] | None = None,
         body: Any = None,
-        idempotency_key: Optional[str] = None,
-        retryable: Optional[bool] = None,
+        idempotency_key: str | None = None,
+        retryable: bool | None = None,
     ) -> Record:
         """Direct call to an operation the library does not expose yet."""
         return self._transport.request(
@@ -126,8 +127,8 @@ class TassiClient:
 
     def __exit__(
         self,
-        exc_type: Optional[Type[BaseException]],
-        exc: Optional[BaseException],
-        traceback: Optional[TracebackType],
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
     ) -> None:
         self.close()

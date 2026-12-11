@@ -10,14 +10,14 @@ import hashlib
 import hmac
 import json
 import time
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 from .errors import TassiSignatureVerificationError
 
 DEFAULT_TOLERANCE = 300  # seconds, 5 minutes
 
-Payload = Union[str, bytes]
-Secrets = Union[str, List[str], Tuple[str, ...]]
+Payload = str | bytes
+Secrets = str | list[str] | tuple[str, ...]
 
 
 class Webhook:
@@ -26,12 +26,12 @@ class Webhook:
     @staticmethod
     def construct_event(
         payload: Payload,
-        signature_header: Optional[str],
+        signature_header: str | None,
         secrets: Secrets,
         *,
         tolerance: int = DEFAULT_TOLERANCE,
-        now: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        now: int | None = None,
+    ) -> dict[str, Any]:
         """Verifies, then decodes the event. Pass one secret, or [old, new] during a rotation."""
         Webhook.verify(payload, signature_header, secrets, tolerance=tolerance, now=now)
         try:
@@ -45,11 +45,11 @@ class Webhook:
     @staticmethod
     def verify(
         payload: Payload,
-        signature_header: Optional[str],
+        signature_header: str | None,
         secrets: Secrets,
         *,
         tolerance: int = DEFAULT_TOLERANCE,
-        now: Optional[int] = None,
+        now: int | None = None,
     ) -> None:
         """Verifies a webhook signature. Pass the RAW body, before any JSON parsing."""
         candidates = [secrets] if isinstance(secrets, str) else list(secrets)
@@ -83,9 +83,9 @@ class Webhook:
         return f"t={timestamp},v1={Webhook.sign(payload, timestamp, secret)}"
 
 
-def _parse_header(header: str) -> Tuple[int, List[str]]:
-    timestamp: Optional[int] = None
-    signatures: List[str] = []
+def _parse_header(header: str) -> tuple[int, list[str]]:
+    timestamp: int | None = None
+    signatures: list[str] = []
     for part in header.split(","):
         key, separator, value = part.partition("=")
         if not separator:

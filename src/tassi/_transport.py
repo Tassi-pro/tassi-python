@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import random
 import time
-from typing import Any, Callable, Dict, Optional
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -30,7 +31,7 @@ class HttpTransport:
         user_agent: str,
         timeout: float,
         max_retries: int,
-        http_client: Optional[httpx.Client] = None,
+        http_client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._api_key = api_key
@@ -48,11 +49,11 @@ class HttpTransport:
         method: str,
         path: str,
         *,
-        query: Optional[Dict[str, Any]] = None,
+        query: dict[str, Any] | None = None,
         body: Any = None,
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
         authenticated: bool = True,
-        retryable: Optional[bool] = None,
+        retryable: bool | None = None,
     ) -> Record:
         """Sends a request and returns the decoded JSON.
 
@@ -95,7 +96,7 @@ class HttpTransport:
                 raise TassiApiError.from_response(status, response.text, with_key)
             self._wait(attempt, response)
 
-    def _build_headers(self, has_body: bool, idempotency_key: Optional[str], authenticated: bool) -> Dict[str, str]:
+    def _build_headers(self, has_body: bool, idempotency_key: str | None, authenticated: bool) -> dict[str, str]:
         headers = {"Accept": "application/json", "User-Agent": self._user_agent}
         if authenticated:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -105,7 +106,7 @@ class HttpTransport:
             headers["Content-Type"] = "application/json"
         return headers
 
-    def _wait(self, attempt: int, response: Optional[httpx.Response]) -> None:
+    def _wait(self, attempt: int, response: httpx.Response | None) -> None:
         """0.5 s, 1 s, 2 s... capped at 8 s, +-20 % jitter; or the Retry-After delay when given."""
         retry_after = response.headers.get("Retry-After", "") if response is not None else ""
         if retry_after.isascii() and retry_after.isdigit():
@@ -116,7 +117,7 @@ class HttpTransport:
         self._sleep(min(delay, _MAX_WAIT_SECONDS))
 
 
-def _encode_body(body: Any) -> Optional[bytes]:
+def _encode_body(body: Any) -> bytes | None:
     if body is None:
         return None
     try:

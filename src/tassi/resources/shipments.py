@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Optional
+from typing import Any
 
 from .._types import Record
 from .._validation import assert_positive_id, validate_shipment_params
@@ -16,7 +16,7 @@ class Shipments(Resource):
     """
 
     def create(
-        self, params: Mapping[str, Any], *, idempotency_key: Optional[str] = None, international: bool = False
+        self, params: Mapping[str, Any], *, idempotency_key: str | None = None, international: bool = False
     ) -> Record:
         """Creates the shipment: {shipment, delivery_options}.
 
@@ -25,7 +25,7 @@ class Shipments(Resource):
         validate_shipment_params(params, international)
         return self._transport.request("POST", "/shipments", body=params, idempotency_key=self._key(idempotency_key))
 
-    def confirm(self, route_id: int, *, idempotency_key: Optional[str] = None) -> Record:
+    def confirm(self, route_id: int, *, idempotency_key: str | None = None) -> Record:
         """Picks an option and holds its price on the wallet."""
         return self._transport.request(
             "POST",
@@ -34,7 +34,7 @@ class Shipments(Resource):
             idempotency_key=self._key(idempotency_key),
         )
 
-    def cancel(self, id: int, *, reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> Record:
+    def cancel(self, id: int, *, reason: str | None = None, idempotency_key: str | None = None) -> Record:
         """Cancels before the package departs; the held funds are released."""
         return self._transport.request(
             "POST",
@@ -47,16 +47,14 @@ class Shipments(Resource):
         """{package: {...}}"""
         return self._transport.request("GET", f"/packages/{assert_positive_id(id)}")
 
-    def search(
-        self, *, query: Optional[str] = None, page: Optional[int] = None, per_page: Optional[int] = None
-    ) -> Record:
+    def search(self, *, query: str | None = None, page: int | None = None, per_page: int | None = None) -> Record:
         """{data: [...], pagination: {...}}"""
         return self._transport.request(
             "GET", "/shipments/search", query={"q": query, "page": page, "per_page": per_page}
         )
 
     @staticmethod
-    def find_option(response: Mapping[str, Any], option_type: str) -> Optional[Record]:
+    def find_option(response: Mapping[str, Any], option_type: str) -> Record | None:
         """The delivery option of one type in a create() response. Never charge its `cost`."""
         for option in response.get("delivery_options") or []:
             if isinstance(option, dict) and option.get("option_type") == option_type:

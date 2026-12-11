@@ -6,7 +6,7 @@ Official Python library for the [Tassi](https://tassi.pro) logistics API. Server
 pip install tassi
 ```
 
-Python 3.9 or later. The only dependency is `httpx`.
+Python 3.10 or later. The only dependency is `httpx`.
 
 ## Quick start
 

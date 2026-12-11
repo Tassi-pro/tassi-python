@@ -16,7 +16,7 @@ TassiError
 from __future__ import annotations
 
 import json
-from typing import Any, ClassVar, Dict, List, Optional, Tuple, Type
+from typing import Any, ClassVar
 
 
 class TassiError(Exception):
@@ -32,9 +32,9 @@ class TassiApiError(TassiError):
         self,
         message: str,
         status: int,
-        messages: Optional[List[str]] = None,
-        errors: Optional[Dict[str, Any]] = None,
-        model: Optional[str] = None,
+        messages: list[str] | None = None,
+        errors: dict[str, Any] | None = None,
+        model: str | None = None,
         response_body: str = "",
     ) -> None:
         super().__init__(message)
@@ -124,7 +124,7 @@ class TassiNetworkError(TassiError):
 class TassiInvalidParametersError(TassiError):
     """Parameters rejected before the call. `problems` lists them all, in plain words."""
 
-    def __init__(self, problems: List[str]) -> None:
+    def __init__(self, problems: list[str]) -> None:
         super().__init__(" ".join(problems))
         self.problems = problems
 
@@ -133,7 +133,7 @@ class TassiSignatureVerificationError(TassiError):
     """Webhook signature missing, invalid or too old."""
 
 
-_CLASS_BY_STATUS: Dict[int, Type[TassiApiError]] = {
+_CLASS_BY_STATUS: dict[int, type[TassiApiError]] = {
     400: TassiInvalidRequestError,
     401: TassiAuthenticationError,
     403: TassiPermissionError,
@@ -143,7 +143,7 @@ _CLASS_BY_STATUS: Dict[int, Type[TassiApiError]] = {
 }
 
 
-def _error_class_for(status: int, with_idempotency_key: bool) -> Type[TassiApiError]:
+def _error_class_for(status: int, with_idempotency_key: bool) -> type[TassiApiError]:
     if status == 409:
         return TassiIdempotencyError if with_idempotency_key else TassiConflictError
     if status >= 500:
@@ -151,7 +151,7 @@ def _error_class_for(status: int, with_idempotency_key: bool) -> Type[TassiApiEr
     return _CLASS_BY_STATUS.get(status, TassiApiError)
 
 
-def _parse_error_body(body: str) -> Tuple[List[str], Dict[str, Any], Optional[str]]:
+def _parse_error_body(body: str) -> tuple[list[str], dict[str, Any], str | None]:
     try:
         data = json.loads(body)
     except ValueError:
@@ -168,16 +168,16 @@ def _parse_error_body(body: str) -> Tuple[List[str], Dict[str, Any], Optional[st
     )
 
 
-def _error_details(errors: Dict[str, Any]) -> List[str]:
+def _error_details(errors: dict[str, Any]) -> list[str]:
     """{base: ["..."], weight: ["..."]} -> ["...", "weight: ..."]."""
-    details: List[str] = []
+    details: list[str] = []
     for field, raw in errors.items():
         for detail in _read_messages(raw):
             details.append(detail if field == "base" else f"{field}: {detail}")
     return details
 
 
-def _read_messages(raw: Any) -> List[str]:
+def _read_messages(raw: Any) -> list[str]:
     if isinstance(raw, str):
         return [raw]
     if not isinstance(raw, list):

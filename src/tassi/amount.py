@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Optional
+from typing import Any
 
 _CENTS_PER_UNIT = 100
 _MAX_DECIMALS = 2
@@ -17,7 +17,7 @@ _AMOUNT_PATTERN = re.compile(r"^(-?)(\d+)(?:\.(\d+))?$")
 
 class Amount:
     @staticmethod
-    def normalize(value: Any) -> Optional[str]:
+    def normalize(value: Any) -> str | None:
         """Converts an amount received from the API to a string. Numbers are rounded to the cent."""
         if value is None:
             return None

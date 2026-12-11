@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Optional
+from typing import Any
 
 from .._types import Record
 from .._validation import assert_positive_id
@@ -11,7 +11,7 @@ _PATH = "/marketplace_module/pickup_points"
 
 
 class PickupPoints(Resource):
-    def list(self, *, page: Optional[int] = None, serviceable_only: bool = False) -> Record:
+    def list(self, *, page: int | None = None, serviceable_only: bool = False) -> Record:
         """{pickup_points: [...], meta: {...}}. serviceable_only: only the points a carrier currently serves."""
         return self._transport.request(
             "GET", _PATH, query={"page": page, "serviceable": "1" if serviceable_only else None}
@@ -21,7 +21,7 @@ class PickupPoints(Resource):
         """{pickup_point: {...}}"""
         return self._transport.request("GET", f"{_PATH}/{assert_positive_id(id)}")
 
-    def create(self, pickup_point: Mapping[str, Any], *, idempotency_key: Optional[str] = None) -> Record:
+    def create(self, pickup_point: Mapping[str, Any], *, idempotency_key: str | None = None) -> Record:
         """name, address, city and country_id are required. Give latitude and longitude."""
         return self._transport.request(
             "POST", _PATH, body={"pickup_point": pickup_point}, idempotency_key=self._key(idempotency_key)

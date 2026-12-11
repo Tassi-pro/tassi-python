@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import List
-
 
 class Environment:
     SANDBOX = "sandbox"
@@ -45,7 +43,7 @@ class PackageStatus:
     RETURNED = "returned"
 
     #: Statuses after which the package no longer changes.
-    FINAL: List[str] = [DELIVERED, CONFIRM_DELIVERED, CANCELLED, ROUTE_REJECTED, RETURNED]
+    FINAL: list[str] = [DELIVERED, CONFIRM_DELIVERED, CANCELLED, ROUTE_REJECTED, RETURNED]
 
 
 class LabelStatus:
@@ -57,7 +55,7 @@ class LabelStatus:
     EXPIRED = "expired"
 
     #: Statuses of a label that can be printed.
-    PRINTABLE: List[str] = [GENERATED, PRINTED]
+    PRINTABLE: list[str] = [GENERATED, PRINTED]
 
 
 class WalletMovementType:

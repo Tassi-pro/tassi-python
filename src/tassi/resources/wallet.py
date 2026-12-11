@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 from .._types import Record
 from ..amount import Amount
 from ..constants import WalletMovementType
@@ -26,9 +24,7 @@ class Wallet(Resource):
             }
         return data
 
-    def history(
-        self, *, type: Optional[str] = None, page: Optional[int] = None, per_page: Optional[int] = None
-    ) -> Record:
+    def history(self, *, type: str | None = None, page: int | None = None, per_page: int | None = None) -> Record:
         """{wallet_movements: [...], meta: {...}}. type: "credit" or "debit"."""
         if type is not None and type not in WalletMovementType.ALL:
             raise TassiInvalidParametersError(['type must be "credit" or "debit".'])
