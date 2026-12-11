@@ -41,11 +41,11 @@ Resources: `rates`, `shipments`, `labels`, `tracking`, `pickup_points`, `webhook
 
 Every error extends `TassiError`:
 
-| Error                         | When                                                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem.                                                           |
-| `TassiApiError`               | The API answered with an error: `TassiNotFoundError`, `TassiUnprocessableEntityError`, `TassiConflictError`... See `status`, `kind` and `is_temporary`. |
-| `TassiNetworkError`           | No answer after the retries. Retry later with the same idempotency key.                                             |
+| Error | When |
+| --- | --- |
+| `TassiInvalidParametersError` | Rejected before the call. `problems` lists every problem. |
+| `TassiApiError` | The API answered with an error (`TassiNotFoundError`, `TassiConflictError`…). See `status` and `is_temporary`. |
+| `TassiNetworkError` | No answer after the retries. Retry later with the same idempotency key. |
 
 ## Idempotency
 
